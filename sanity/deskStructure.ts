@@ -2,6 +2,7 @@ import type {StructureResolver} from 'sanity/structure'
 import {BoltIcon, CalendarIcon, ClockIcon, DocumentsIcon, HelpCircleIcon, HomeIcon, ImageIcon, PlayIcon, StarIcon, TagIcon, TagsIcon, UndoIcon, UserIcon, UsersIcon, WarningOutlineIcon} from '@sanity/icons'
 
 import {StartHere} from './components/StartHere'
+import {apiVersion} from './env'
 
 // Published stories missing what newsItemType now requires before publishing
 const NEEDS_ATTENTION_FILTER = `_type == "newsItem" && !(_id in path("drafts.**")) && (
@@ -37,6 +38,7 @@ export const structure: StructureResolver = (S) =>
                 .child(
                   S.documentList()
                     .title('Lead and top stories')
+                    .apiVersion(apiVersion)
                     .filter(
                       '_type == "newsItem" && !(_id in path("drafts.**")) && placement in ["lead", "top"] && (!defined(featuredUntil) || dateTime(featuredUntil) > dateTime(now()))',
                     )
@@ -49,6 +51,7 @@ export const structure: StructureResolver = (S) =>
                 .child(
                   S.documentList()
                     .title('Breaking now')
+                    .apiVersion(apiVersion)
                     .filter(
                       '_type == "newsItem" && !(_id in path("drafts.**")) && breaking == true && dateTime(breakingUntil) > dateTime(now())',
                     )
@@ -64,7 +67,8 @@ export const structure: StructureResolver = (S) =>
         .child(
           S.documentList()
             .title('Scheduled to go live')
-            .filter('_type == "newsItem" && !(_id in path("drafts.**")) && dateTime(publishedAt) > dateTime(now())')
+            .apiVersion(apiVersion)
+                    .filter('_type == "newsItem" && !(_id in path("drafts.**")) && dateTime(publishedAt) > dateTime(now())')
             .defaultOrdering([{field: 'publishedAt', direction: 'asc'}]),
         ),
       S.divider(),
@@ -77,7 +81,8 @@ export const structure: StructureResolver = (S) =>
         .child(
           S.documentList()
             .title('Awaiting approval')
-            .filter('_type == "newsItem" && _id in path("drafts.**") && reviewStatus != "changesRequested"')
+            .apiVersion(apiVersion)
+                    .filter('_type == "newsItem" && _id in path("drafts.**") && reviewStatus != "changesRequested"')
             .defaultOrdering([{field: '_updatedAt', direction: 'desc'}]),
         ),
       S.listItem()
@@ -87,7 +92,8 @@ export const structure: StructureResolver = (S) =>
         .child(
           S.documentList()
             .title('Sent back to writers')
-            .filter('_type == "newsItem" && _id in path("drafts.**") && reviewStatus == "changesRequested"')
+            .apiVersion(apiVersion)
+                    .filter('_type == "newsItem" && _id in path("drafts.**") && reviewStatus == "changesRequested"')
             .defaultOrdering([{field: '_updatedAt', direction: 'desc'}]),
         ),
       S.listItem()
@@ -97,7 +103,8 @@ export const structure: StructureResolver = (S) =>
         .child(
           S.documentList()
             .title('Missing byline, section, region, summary or photo description')
-            .filter(NEEDS_ATTENTION_FILTER)
+            .apiVersion(apiVersion)
+                    .filter(NEEDS_ATTENTION_FILTER)
             .defaultOrdering([{field: 'publishedAt', direction: 'desc'}]),
         ),
       S.listItem()
@@ -107,7 +114,8 @@ export const structure: StructureResolver = (S) =>
         .child(
           S.documentList()
             .title('No photo, or narrower than 1200px')
-            .filter(PHOTOS_FILTER)
+            .apiVersion(apiVersion)
+                    .filter(PHOTOS_FILTER)
             .defaultOrdering([{field: 'publishedAt', direction: 'desc'}]),
         ),
       S.divider(),
@@ -132,6 +140,7 @@ export const structure: StructureResolver = (S) =>
                   S.documentList()
                     .title('Writers with portal access')
                     .schemaType('author')
+                    .apiVersion(apiVersion)
                     .filter('_type == "author" && portalAccess == true'),
                 ),
               S.listItem()
@@ -142,6 +151,7 @@ export const structure: StructureResolver = (S) =>
                   S.documentList()
                     .title('No bio, photo or role')
                     .schemaType('author')
+                    .apiVersion(apiVersion)
                     .filter('_type == "author" && (!defined(bio) || !defined(photo.asset) || !defined(role) || role == "")'),
                 ),
             ]),
