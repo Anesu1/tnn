@@ -183,6 +183,20 @@ create table if not exists newsletter_sends (
   stories int not null default 0
 );
 
+-- Errors the Sanity Studio couldn't recover from (app/api/studio-error), kept 30 days so a crash
+-- can be diagnosed from the real error. No IP addresses or document content are stored.
+create table if not exists studio_errors (
+  id bigint generated always as identity primary key,
+  at timestamptz not null default now(),
+  name text,
+  message text not null,
+  stack text,
+  component_stack text,
+  url text,
+  user_agent text
+);
+create index if not exists studio_errors_at on studio_errors(at desc);
+
 -- Reminder emails already sent, so each one goes out once
 create table if not exists reminders_sent (
   key text primary key,

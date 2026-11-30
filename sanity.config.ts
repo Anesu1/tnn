@@ -15,12 +15,16 @@ import { structure } from './sanity/deskStructure'
 import { withPublishedAt } from './sanity/actions/setPublishedAt'
 import { StartHere } from './sanity/components/StartHere'
 import { HelpCircleIcon } from '@sanity/icons'
+import { handleStudioError } from './sanity/lib/studioErrors'
 
 export default defineConfig({
   title: 'TNN Studio',
   basePath: '/studio',
   projectId,
   dataset,
+  // Errors the Studio can't recover from: reload once if it's old code after a deploy,
+  // otherwise record the error for diagnosis (sanity/lib/studioErrors.ts)
+  onUncaughtError: (error, errorInfo) => handleStudioError(error, errorInfo?.componentStack),
   // Add and edit the content schema in the './sanity/schemaTypes' folder
   schema,
   // "Help" in the top bar, next to Structure: ask how to do something, from anywhere in the Studio
