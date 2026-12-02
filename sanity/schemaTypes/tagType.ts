@@ -2,7 +2,8 @@ import { TagsIcon } from '@sanity/icons'
 import { defineField, defineType } from 'sanity'
 
 // Tags group stories about the same person, place, organisation or running story. The website
-// uses shared tags to choose related stories, and they go into each story's search keywords.
+// uses shared tags to choose related stories, puts them in each story's search keywords, and
+// gives each tag a topic page at /topic/<slug> (in search results once it has 3 stories).
 export default defineType({
   name: 'tag',
   title: 'Tag',
@@ -20,7 +21,8 @@ export default defineType({
       name: 'slug',
       title: 'Slug',
       type: 'slug',
-      // Tags have no page of their own, so the slug is not needed or shown
+      // Hidden: the topic page address is made from the name when the slug is empty
+      // (slugify in lib/site/news.ts), so editors never need to fill it in
       hidden: true,
       options: { source: 'title', maxLength: 96 },
     }),

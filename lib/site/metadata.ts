@@ -17,6 +17,10 @@ export function trimDescription(text: string, max = 160) {
 export const MIN_LISTING_ITEMS = 3
 export const THIN_PAGE = { robots: { index: false, follow: true } } as const
 
+// The RSS feed link in every page's <head>, so readers and crawlers can find it. A page's own
+// `alternates` replaces the root layout's, so each page has to carry it (see pageMetadata).
+export const FEED_ALTERNATE = { "application/rss+xml": [{ url: "/feed.xml", title: "TNN latest news" }] }
+
 export function pageMetadata({
   title,
   description,
@@ -34,7 +38,7 @@ export function pageMetadata({
   return {
     title: { absolute: `${title} | TNN` },
     description: trimDescription(description),
-    alternates: { canonical: path },
+    alternates: { canonical: path, types: FEED_ALTERNATE },
     openGraph: { title, description: trimDescription(description, 200), url, type, siteName: SITE_NAME, images: [image] },
     twitter: { card: "summary_large_image" },
   }

@@ -150,6 +150,50 @@ export function SectionHead({ title, href, linkText = "View all" }: { title: str
   )
 }
 
+// Older/newer page links under a long listing. Plain links, so search engines can follow them
+// to older stories. `base` is page 1's address; page n is `${base}/page/${n}`.
+export function Pagination({ base, page, pages }: { base: string; page: number; pages: number }) {
+  if (pages <= 1) return null
+  const href = (n: number) => (n === 1 ? base : `${base}/page/${n}`)
+  return (
+    <nav className="pagination" aria-label="More stories">
+      {page > 1 ? (
+        <a href={href(page - 1)} rel="prev">
+          Newer stories
+        </a>
+      ) : (
+        <span />
+      )}
+      <span className="meta">
+        Page {page} of {pages}
+      </span>
+      {page < pages ? (
+        <a href={href(page + 1)} rel="next">
+          Older stories
+          <Icon name="arrow-right" />
+        </a>
+      ) : (
+        <span />
+      )}
+    </nav>
+  )
+}
+
+// Topic links under a story, for tags whose topic page is live
+export function TopicLinks({ topics }: { topics: { title: string; slug: string }[] }) {
+  if (topics.length === 0) return null
+  return (
+    <nav className="topics" aria-label="Topics">
+      <span className="label">Topics</span>
+      {topics.map((topic) => (
+        <a key={topic.slug} href={`/topic/${topic.slug}`}>
+          {topic.title}
+        </a>
+      ))}
+    </nav>
+  )
+}
+
 export function VideoGrid({ limit }: { limit?: number }) {
   return (
     <div className="grid video-grid">

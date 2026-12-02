@@ -112,3 +112,14 @@ article.article > .type-label:first-child { margin-left: 0; }
 .reporter-more { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: bold; min-height: 44px; }
 @media (max-width: 900px) { .reporter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 600px) { .reporter-grid { grid-template-columns: 1fr; } }
+
+/* Older/newer links under long listings (/latest/page/2…) */
+.pagination { display: flex; justify-content: space-between; align-items: center; gap: 18px; border-top: 2px solid var(--ink); margin: 36px 0 0; padding-top: 14px; }
+.pagination a { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; font-size: 14px; font-weight: bold; }
+.pagination a:hover { color: var(--red); }
+
+/* Topic links under a story */
+.topics { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; max-width: 700px; margin: 25px auto; }
+.topics .label { margin-right: 4px; }
+.topics a { display: inline-flex; align-items: center; min-height: 36px; padding: 4px 12px; border: 1px solid #9aa79b; font-size: 13px; text-decoration: none; }
+.topics a:hover { border-color: var(--red); color: var(--red); }

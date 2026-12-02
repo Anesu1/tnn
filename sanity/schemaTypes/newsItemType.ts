@@ -20,11 +20,16 @@ export default {
             name: "slug",
             title: "Slug",
             type: "slug",
+            description:
+                "The story's web address. Locked once the story is live: changing it would break every link to the story and lose its search ranking.",
             options: {
                 source: "title",
                 maxLength: 96,
             },
-            // Not required: Publish fills it in from the title when empty (sanity/actions/setPublishedAt.ts)
+            // Not required: Publish fills it in from the title when empty (sanity/actions/setPublishedAt.ts).
+            // Read-only once the story is live; a scheduled story can still change it.
+            readOnly: ({ document }: { document?: { slug?: { current?: string }; publishedAt?: string } }) =>
+                Boolean(document?.slug?.current && document.publishedAt && new Date(document.publishedAt) <= new Date()),
         },
         {
             name: "publishedAt",
@@ -238,9 +243,13 @@ export default {
             title: "Tags",
             type: "array",
             description:
-                "People, places, organisations and running stories, e.g. “Uebert Angel”, “ZESA”, “2028 elections”. Stories that share tags are shown together as related reading. Start typing to find a tag, or create a new one.",
+                "People, places, organisations and running stories, e.g. “Uebert Angel”, “ZESA”, “Harare”, “2028 elections”. Stories that share tags are shown together as related reading, and a tag on three or more stories gets its own topic page in Google. Start typing to find a tag, or create a new one.",
             of: [{ type: "reference", to: { type: "tag" } }],
-            validation: (Rule: any) => Rule.unique().error("That tag is already on the story"),
+            validation: (Rule: any) => [
+                Rule.unique().error("That tag is already on the story"),
+                // A warning, not an error: editors can still publish
+                Rule.min(1).warning("Add at least one tag (a person, place or organisation in the story) so it joins its topic page"),
+            ],
         },
         {
             name: "content",
@@ -360,8 +369,9 @@ export default {
         {
             name: "search",
             title: "Search engines",
-            description: "Optional. How the story appears in Google and Bing results.",
-            options: { collapsible: true, collapsed: true },
+            description:
+                "How the story appears in Google and Bing. If the headline doesn't name who or what the story is about, write a plain Search headline that does, e.g. “Uebert Angel bail hearing”.",
+            options: { collapsible: true, collapsed: false },
         },
         {
             name: "homepage",

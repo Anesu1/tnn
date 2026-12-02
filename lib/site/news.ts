@@ -29,6 +29,8 @@ export type Story = {
   author?: { name: string; slug?: string }
   image: StoryImage
   tags: string[]
+  // The same tags with their /topic/ address
+  topics: Topic[]
   storyType: StoryType
   // Shown as a label for everything except ordinary news
   typeLabel?: string
@@ -41,12 +43,17 @@ export type Story = {
   breaking: boolean
 }
 
+export type Topic = { title: string; slug: string }
+
 export type FullStory = Story & {
   seoTitle?: string
   seoDescription?: string
   content?: unknown[]
   plainText: string
   sources: { title: string; url: string }[]
+  // From the author's profile, for the article's structured data
+  authorRole?: string
+  authorLinks: string[]
 }
 
 type RawStory = {
@@ -63,7 +70,9 @@ type RawStory = {
   categoryTitle?: string
   author?: { name: string; slug?: string }
   image?: { url?: string; width?: number; height?: number; alt?: string; caption?: string }
-  tags?: string[]
+  tags?: { title?: string; slug?: string }[]
+  authorRole?: string
+  authorLinks?: string[]
   content?: unknown[]
   plainText?: string
   sources?: { title?: string; url?: string }[]
@@ -90,10 +99,28 @@ const STORY_FIELDS = `
   "author": author->{name, "slug": slug.current},
   "image": mainImage{alt, caption, "url": asset->url,
     "width": asset->metadata.dimensions.width, "height": asset->metadata.dimensions.height},
-  "tags": tags[]->title,
+  "tags": tags[]->{title, "slug": slug.current},
   storyType, lastUpdated, placement, topOrder, featuredUntil, breaking, breakingUntil`
 
-const FULL_STORY_FIELDS = `${STORY_FIELDS}, content, "plainText": pt::text(content), "sources": sources[]{title, url}, seoTitle, seoDescription`
+const FULL_STORY_FIELDS = `${STORY_FIELDS}, content, "plainText": pt::text(content), "sources": sources[]{title, url}, seoTitle, seoDescription,
+  "authorRole": author->role, "authorLinks": author->socialLinks[].url`
+
+// Same shape as the Studio's Generate button (sanity/actions/setPublishedAt.ts): lower case,
+// words joined by hyphens. Used for tags created without a slug.
+export function slugify(text: string) {
+  return text
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/\p{Mn}/gu, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 96)
+    .replace(/-+$/, "")
+}
+
+function toTopics(tags: RawStory["tags"]): Topic[] {
+  return (tags ?? []).flatMap((tag) => (tag?.title ? [{ title: tag.title, slug: tag.slug || slugify(tag.title) }] : []))
+}
 
 function toStory(raw: RawStory): Story {
   const region = REGIONS.find((r) => r.slug === raw.region)
@@ -139,7 +166,8 @@ function toStory(raw: RawStory): Story {
     sectionSlug: sectionForCategoryKey(raw.categoryKey)?.slug,
     author: raw.author?.name ? raw.author : undefined,
     image,
-    tags: raw.tags?.filter(Boolean) ?? [],
+    tags: toTopics(raw.tags).map((topic) => topic.title),
+    topics: toTopics(raw.tags),
     storyType,
     typeLabel: storyType === "news" ? undefined : STORY_TYPES[storyType].label,
     lastUpdated: raw.lastUpdated && raw.lastUpdated > raw.publishedAt ? raw.lastUpdated : undefined,
@@ -185,7 +213,37 @@ export async function getStory(slug: string): Promise<FullStory | null> {
     sources: (raw.sources ?? []).filter((s): s is { title: string; url: string } => Boolean(s.title && s.url)),
     seoTitle: raw.seoTitle?.trim() || undefined,
     seoDescription: raw.seoDescription?.trim() || undefined,
+    authorRole: raw.authorRole?.trim() || undefined,
+    authorLinks: (raw.authorLinks ?? []).filter((url) => /^https?:\/\//.test(url ?? "")),
   }
+}
+
+// Every tag with the number of live stories it is on. A topic page goes into search results
+// (and the sitemap, and story pages link to it) once it has MIN_LISTING_ITEMS stories.
+export async function getTopics(): Promise<(Topic & { id: string; count: number })[]> {
+  const raw = await client.fetch<{ _id: string; title?: string; slug?: string; count: number }[]>(
+    `*[_type == "tag" && defined(title)]{_id, title, "slug": slug.current,
+      "count": count(*[${PUBLIC_STORY} && references(^._id)])} | order(count desc, title asc)`,
+    {},
+    options,
+  )
+  return raw.map((tag) => ({ id: tag._id, title: tag.title!, slug: tag.slug || slugify(tag.title!), count: tag.count }))
+}
+
+// Long listings are split into pages of this many stories: /latest, then /latest/page/2…
+export const PAGE_SIZE = 30
+
+// The stories on page `page` (1-based) of a listing, or null when there is no such page.
+// Page 1 always exists, even when the listing is empty.
+export function listingPage<T>(items: T[], page: number) {
+  const pages = Math.max(1, Math.ceil(items.length / PAGE_SIZE))
+  if (!Number.isInteger(page) || page < 1 || page > pages) return null
+  return { items: items.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE), page, pages }
+}
+
+// "/latest/page/2" → 2. Page 1 has no number (it is "/latest"), so "1" and anything else is not a page.
+export function pageParam(value: string) {
+  return /^[1-9]\d*$/.test(value) && value !== "1" ? Number(value) : null
 }
 
 // Cards show at most 177 characters of the summary, like the reference design

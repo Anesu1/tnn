@@ -2,10 +2,10 @@ import { notFound } from "next/navigation"
 
 import { ArticleBody } from "@/components/site/article-body"
 import { FollowBand } from "@/components/site/chrome"
-import { SectionHead, StoryGrid, StoryImg } from "@/components/site/stories"
+import { SectionHead, StoryGrid, StoryImg, TopicLinks } from "@/components/site/stories"
 import { formatDateTime, SECTIONS, SITE_NAME, SITE_URL, STORY_TYPES } from "@/lib/site/config"
-import { pageMetadata } from "@/lib/site/metadata"
-import { getStories, getStory, imageSources, readTimeFor, relatedStories, storyUrl, type FullStory } from "@/lib/site/news"
+import { MIN_LISTING_ITEMS, pageMetadata } from "@/lib/site/metadata"
+import { getStories, getStory, getTopics, imageSources, readTimeFor, relatedStories, storyUrl, type FullStory } from "@/lib/site/news"
 import { episodesForStory } from "@/lib/site/watch"
 import { EpisodeGrid } from "@/components/site/watch"
 import { Icon } from "@/components/site/icons"
@@ -57,8 +57,10 @@ export default async function ArticlePage({ params }: { params: Promise<{ slug: 
   const isNewsroom = !story.author || story.author.slug === "tnn"
   const author = story.author ?? { name: "TNN Newsroom", slug: "tnn" }
 
-  // Related reporting (see relatedStories) and any video episode that lists this story
-  const [related, episodes] = await Promise.all([relatedStories(story), episodesForStory(story.id)])
+  // Related reporting (see relatedStories), any video episode that lists this story, and the
+  // story's tags that have a topic page of their own (MIN_LISTING_ITEMS stories or more)
+  const [related, episodes, topics] = await Promise.all([relatedStories(story), episodesForStory(story.id), getTopics()])
+  const liveTopics = story.topics.filter((t) => topics.some((topic) => topic.slug === t.slug && topic.count >= MIN_LISTING_ITEMS))
 
   const articleLd = {
     "@context": "https://schema.org",
@@ -68,10 +70,14 @@ export default async function ArticlePage({ params }: { params: Promise<{ slug: 
     datePublished: story.publishedAt,
     // Only substantial updates count, not typo fixes (Google News guidance)
     dateModified: story.lastUpdated ?? story.publishedAt,
+    inLanguage: "en",
     author: {
       "@type": isNewsroom ? "Organization" : "Person",
       name: author.name,
       url: `${SITE_URL}/authors/${author.slug}`,
+      // From the author's profile in the Studio: helps search engines connect the byline to a real person
+      ...(!isNewsroom && story.authorRole && { jobTitle: story.authorRole }),
+      ...(!isNewsroom && story.authorLinks.length > 0 && { sameAs: story.authorLinks }),
     },
     publisher: {
       "@type": "NewsMediaOrganization",
@@ -79,9 +85,19 @@ export default async function ArticlePage({ params }: { params: Promise<{ slug: 
       url: SITE_URL,
       logo: { "@type": "ImageObject", url: `${SITE_URL}/tnn-official-logo.png` },
     },
-    image: [absoluteImage(story)],
+    image: [
+      {
+        "@type": "ImageObject",
+        url: absoluteImage(story),
+        width: Math.min(story.image.width, 1200),
+        height: Math.round((story.image.height * Math.min(story.image.width, 1200)) / story.image.width),
+      },
+    ],
     mainEntityOfPage: url,
     articleSection: story.categoryLabel,
+    // The story's tags, as the Studio promises (sanity/schemaTypes/tagType.ts)
+    ...(story.tags.length > 0 && { keywords: story.tags.join(", ") }),
+    isAccessibleForFree: true,
   }
 
   const breadcrumbLd = {
@@ -162,6 +178,7 @@ export default async function ArticlePage({ params }: { params: Promise<{ slug: 
             </section>
           )}
         </div>
+        <TopicLinks topics={liveTopics} />
         <p className="meta">
           Read our <a href="/editorial-standards">editorial standards</a> and{" "}
           <a href="/corrections">corrections policy</a>.

@@ -1,16 +1,21 @@
 import { StoryGrid } from "@/components/site/stories"
 import { SECTIONS } from "@/lib/site/config"
-import { pageMetadata } from "@/lib/site/metadata"
+import { pageMetadata, THIN_PAGE } from "@/lib/site/metadata"
 import { getStories } from "@/lib/site/news"
 import { Icon } from "@/components/site/icons"
 
 export const revalidate = 60
 
-export const metadata = pageMetadata({
-  title: "Search TNN",
-  description: "Search headlines, article text, topics and summaries.",
-  path: "/search",
-})
+// Not for search results: it lists every story, so it duplicates /latest and the archive.
+// Links are still followed.
+export const metadata = {
+  ...pageMetadata({
+    title: "Search TNN",
+    description: "Search headlines, article text, topics and summaries.",
+    path: "/search",
+  }),
+  ...THIN_PAGE,
+}
 
 // Filtering happens in the browser (/assets/site.js) against /stories.json; every story is listed for no-JS visitors
 const CATEGORY_OPTIONS = SECTIONS.map((section) => section.title)

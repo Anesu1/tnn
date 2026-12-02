@@ -58,8 +58,16 @@ export async function POST(request: Request) {
     if (event.operation !== "delete" && event.publishedAt && event.publishedAt > new Date().toISOString()) {
       return Response.json({ skipped: "scheduled" })
     }
+    // The webhook projection in docs/SEO.md doesn't send the section, so look it up (a removed
+    // story is no longer found, and then only its own page and the region are announced)
+    const categoryKey =
+      event.categoryKey ??
+      (await client
+        .withConfig({ useCdn: false })
+        .fetch<string | null>(`*[_type == "newsItem" && slug.current == $slug][0].categories[0]->key`, { slug: event.slug })) ??
+      undefined
     // A removed story is announced too, so Bing recrawls it, finds the 404 and drops it
-    return Response.json(await submitToIndexNow(pagesFor({ slug: event.slug, categoryKey: event.categoryKey, region: event.region })))
+    return Response.json(await submitToIndexNow(pagesFor({ slug: event.slug, categoryKey, region: event.region })))
   }
 
   const secret = process.env.DESK_CRON_SECRET

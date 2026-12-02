@@ -35,7 +35,9 @@ export const CATEGORY_LABELS: Record<string, string> = Object.fromEntries(
 // Story types, as listed in the Studio and the writer portal. "news" has no label.
 export const STORY_TYPES = {
   news: { label: "News", schema: "NewsArticle" },
-  live: { label: "Live updates", schema: "LiveBlogPosting" },
+  // LiveBlogPosting needs coverageStartTime and liveBlogUpdate entries to be valid for Google;
+  // stories have no live-update fields yet, so they are marked up as news articles
+  live: { label: "Live updates", schema: "NewsArticle" },
   analysis: { label: "Analysis", schema: "AnalysisNewsArticle" },
   opinion: { label: "Opinion", schema: "OpinionNewsArticle" },
   investigation: { label: "Investigation", schema: "ReportageNewsArticle" },

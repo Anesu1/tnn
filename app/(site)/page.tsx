@@ -4,6 +4,7 @@ import { FollowBand } from "@/components/site/chrome"
 import { BreakingBand, FeatureStory, SectionHead, SideStory, StoryGrid, VideoGrid } from "@/components/site/stories"
 import { EpisodeGrid } from "@/components/site/watch"
 import { formatDate, SITE_NAME, SITE_SEARCH_DESCRIPTION, SITE_URL, WHATSAPP_URL, YOUTUBE_URL } from "@/lib/site/config"
+import { FEED_ALTERNATE } from "@/lib/site/metadata"
 import { getStories, homepageStories } from "@/lib/site/news"
 import { getLatestEpisodes } from "@/lib/site/watch"
 
@@ -14,7 +15,7 @@ const TITLE = `${SITE_NAME} — Zimbabwe, Africa and the world`
 export const metadata: Metadata = {
   title: { absolute: `${TITLE} | TNN` },
   description: SITE_SEARCH_DESCRIPTION,
-  alternates: { canonical: "/" },
+  alternates: { canonical: "/", types: FEED_ALTERNATE },
   openGraph: {
     title: TITLE,
     description: SITE_SEARCH_DESCRIPTION,
@@ -33,6 +34,9 @@ const ORGANIZATION_LD = {
   url: SITE_URL,
   logo: `${SITE_URL}/tnn-official-logo.png`,
   founder: { "@type": "Person", name: "Kudzai Tinago" },
+  // Google News and other aggregators look for these trust pages
+  publishingPrinciples: `${SITE_URL}/editorial-standards`,
+  correctionsPolicy: `${SITE_URL}/corrections`,
   sameAs: [
     YOUTUBE_URL,
     "https://www.facebook.com/thenarrativenetwork",
@@ -61,7 +65,7 @@ export default async function HomePage() {
   const { lead, top, latest, breaking } = homepageStories(current.length ? current : stories)
   const zimbabwe = current.filter((story) => story.region === "zimbabwe").slice(0, 3)
   const africa = current.filter((story) => story.region === "africa").slice(0, 3)
-  const world = stories.filter((story) => story.region === "world").slice(0, 3)
+  const world = current.filter((story) => story.region === "world").slice(0, 3)
 
   return (
     <>
