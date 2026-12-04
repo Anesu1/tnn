@@ -13,7 +13,7 @@ export async function storyTypeMetadata(page: StoryTypePage): Promise<Metadata> 
   const info = STORY_TYPE_PAGES[page]
   const stories = await storiesOf(page)
   return {
-    ...pageMetadata({ title: info.title, description: info.description, path: `/${page}` }),
+    ...pageMetadata({ title: info.seoTitle, description: info.description, path: `/${page}` }),
     ...(stories.length < MIN_LISTING_ITEMS && THIN_PAGE),
   }
 }

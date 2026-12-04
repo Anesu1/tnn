@@ -45,7 +45,16 @@ export default async function ProgrammePage({ params }: { params: Promise<{ prog
     url: `${SITE_URL}/watch/${programme.slug}`,
     ...(programme.description && { description: programme.description }),
     publisher: { "@type": "NewsMediaOrganization", name: SITE_NAME, url: SITE_URL },
-    hasPart: episodes.map((e) => ({ "@type": "VideoObject", name: e.title, url: episodeUrl(e, true) })),
+    // Each episode with the fields Google requires of a VideoObject (thumbnail and upload date), as on its own page
+    hasPart: episodes.map((e) => ({
+      "@type": "VideoObject",
+      name: e.title,
+      ...(e.summary && { description: e.summary }),
+      uploadDate: e.publishedAt,
+      thumbnailUrl: [`https://i.ytimg.com/vi/${e.youtubeId}/hqdefault.jpg`],
+      embedUrl: `https://www.youtube.com/embed/${e.youtubeId}`,
+      url: episodeUrl(e, true),
+    })),
   }
 
   return (

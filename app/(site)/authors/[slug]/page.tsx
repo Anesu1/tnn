@@ -68,7 +68,9 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   return {
     ...pageMetadata({
         title: author.name,
-        description: author.bioText?.slice(0, 160) || `${author.role ? `${author.role}, ` : ""}reporting by ${author.name} for The Narrative Network.`,
+        description:
+          author.bioText ||
+          `${author.name}${author.role ? `, ${author.role}` : ""}: reporting for The Narrative Network (TNN) on Zimbabwe, Africa and the world. Read the latest stories by ${author.name}.`,
         path: `/authors/${slug}`,
       }),
     ...(thin && THIN_PAGE),

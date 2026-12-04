@@ -38,7 +38,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const listing = (path: string, list: Story[]) =>
     list.length >= MIN_LISTING_ITEMS ? [{ url: `${SITE_URL}${path}`, lastModified: newest(list) }] : []
 
-  const authors = new Map<string, Story[]>()
+  // "tnn" is the TNN Newsroom page, which has its own text and is always indexed
+  const authors = new Map<string, Story[]>([["tnn", []]])
   for (const story of stories) {
     const slug = story.author?.slug ?? "tnn"
     authors.set(slug, [...(authors.get(slug) ?? []), story])
@@ -53,7 +54,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ...topics.flatMap((topic) => listing(`/topic/${topic.slug}`, stories.filter((s) => s.topics.some((t) => t.slug === topic.slug)))),
     // Only pages that are allowed into search results (see MIN_LISTING_ITEMS in lib/site/metadata.ts)
     ...[...authors]
-      .filter(([slug, list]) => authorsWithBio.includes(slug) || list.length >= MIN_LISTING_ITEMS)
+      .filter(([slug, list]) => slug === "tnn" || authorsWithBio.includes(slug) || list.length >= MIN_LISTING_ITEMS)
       .map(([slug, list]) => ({ url: `${SITE_URL}/authors/${slug}`, lastModified: newest(list) })),
     ...Object.entries(STORY_TYPE_PAGES).flatMap(([path, info]) => {
       const list = stories.filter((s) => s.storyType === info.type)

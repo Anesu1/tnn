@@ -88,7 +88,7 @@ export async function topicListing(slug: string): Promise<Listing | null> {
   return {
     base: `/topic/${topic.slug}`,
     title: `${topic.title}: latest news and updates`,
-    description: `Latest news, analysis and updates about ${topic.title} from The Narrative Network, newest first.`,
+    description: `Latest news, analysis and updates about ${topic.title} from The Narrative Network (TNN): every story we have published on ${topic.title}, newest first.`,
     heading: topic.title,
     intro: `Every TNN story about ${topic.title}, newest first.`,
     empty: <>No stories about {topic.title} yet. {browseLatest}</>,

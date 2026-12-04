@@ -7,7 +7,7 @@ import { SectionHead } from "@/components/site/stories"
 import { VideoPlayer } from "@/components/site/video-player"
 import { EpisodeGrid } from "@/components/site/watch"
 import { formatDate, SITE_NAME, SITE_URL } from "@/lib/site/config"
-import { pageMetadata } from "@/lib/site/metadata"
+import { fullerDescription, pageMetadata } from "@/lib/site/metadata"
 import { cardSummary } from "@/lib/site/news"
 import { episodeUrl, getEpisode, getProgramme, getWatchPaths } from "@/lib/site/watch"
 
@@ -25,8 +25,13 @@ export async function generateMetadata({ params }: Params) {
   const episode = await getEpisode(programme, slug)
   if (!episode) return {}
   return pageMetadata({
-    title: `${episode.title} | ${episode.programme.title}`,
-    description: episode.summary,
+    // The programme name is left out when it would push the title past what search results show
+    title:
+      `${episode.title} | ${episode.programme.title} | TNN`.length <= 70 ? `${episode.title} | ${episode.programme.title}` : episode.title,
+    description: fullerDescription(
+      episode.summary,
+      [episode.notesText, `Watch the full episode of ${episode.programme.title} from The Narrative Network.`].filter(Boolean).join(" "),
+    ),
     path: episodeUrl(episode),
     image: `https://i.ytimg.com/vi/${episode.youtubeId}/hqdefault.jpg`,
   })
@@ -49,7 +54,8 @@ export default async function EpisodePage({ params }: Params) {
     thumbnailUrl: [`https://i.ytimg.com/vi/${episode.youtubeId}/hqdefault.jpg`],
     embedUrl: `https://www.youtube.com/embed/${episode.youtubeId}`,
     url,
-    partOfSeries: { "@type": "CreativeWorkSeries", name: episode.programme.title, url: `${SITE_URL}/watch/${episode.programme.slug}` },
+    // partOfSeries is only defined for Episode and Clip; isPartOf is the VideoObject property
+    isPartOf: { "@type": "CreativeWorkSeries", name: episode.programme.title, url: `${SITE_URL}/watch/${episode.programme.slug}` },
     publisher: { "@type": "NewsMediaOrganization", name: SITE_NAME, url: SITE_URL },
     ...(episode.notesText && { transcript: episode.notesText.slice(0, 5000) }),
   }

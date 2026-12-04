@@ -4,7 +4,7 @@ import { ArticleBody } from "@/components/site/article-body"
 import { FollowBand } from "@/components/site/chrome"
 import { SectionHead, StoryGrid, StoryImg, TopicLinks } from "@/components/site/stories"
 import { formatDateTime, SECTIONS, SITE_NAME, SITE_URL, STORY_TYPES } from "@/lib/site/config"
-import { MIN_LISTING_ITEMS, pageMetadata } from "@/lib/site/metadata"
+import { fullerDescription, MIN_LISTING_ITEMS, pageMetadata } from "@/lib/site/metadata"
 import { getStories, getStory, getTopics, imageSources, readTimeFor, relatedStories, storyUrl, type FullStory } from "@/lib/site/news"
 import { episodesForStory } from "@/lib/site/watch"
 import { EpisodeGrid } from "@/components/site/watch"
@@ -29,7 +29,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   if (!story) return {}
   const metadata = pageMetadata({
     title: story.seoTitle ?? story.title,
-    description: story.seoDescription ?? (story.summary || story.plainText),
+    description: story.seoDescription ?? fullerDescription(story.summary, story.plainText),
     path: storyUrl(story.slug),
     image: absoluteImage(story),
     type: "article",
@@ -62,9 +62,12 @@ export default async function ArticlePage({ params }: { params: Promise<{ slug: 
   const [related, episodes, topics] = await Promise.all([relatedStories(story), episodesForStory(story.id), getTopics()])
   const liveTopics = story.topics.filter((t) => topics.some((topic) => topic.slug === t.slug && topic.count >= MIN_LISTING_ITEMS))
 
+  // Analysis, opinion and similar stories keep their specific type, with NewsArticle named too: some tools
+  // only recognise the main article types
+  const schemaType = STORY_TYPES[story.storyType].schema
   const articleLd = {
     "@context": "https://schema.org",
-    "@type": STORY_TYPES[story.storyType].schema,
+    "@type": schemaType === "NewsArticle" ? schemaType : [schemaType, "NewsArticle"],
     headline: story.title,
     description: story.summary,
     datePublished: story.publishedAt,

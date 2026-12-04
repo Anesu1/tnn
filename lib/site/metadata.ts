@@ -10,6 +10,17 @@ export function trimDescription(text: string, max = 160) {
   return `${cut.slice(0, Math.max(cut.lastIndexOf(" "), max - 20)).replace(/[,;:.\s]+$/, "")}…`
 }
 
+// A summary written for a card can be too short for search results (under about 110 characters):
+// it is then followed by the page's own text, so the description still says what the page holds
+export function fullerDescription(summary: string | undefined, more: string | undefined, min = 110) {
+  const first = (summary ?? "").replace(/\s+/g, " ").trim()
+  const rest = (more ?? "").replace(/\s+/g, " ").trim()
+  if (!first) return rest
+  if (first.length >= min || !rest) return first
+  if (rest.startsWith(first)) return rest
+  return `${/[.!?…"”’]$/.test(first) ? first : `${first}.`} ${rest}`
+}
+
 // Page metadata in the reference's format: "<Title> | TNN", canonical URL and Open Graph tags
 // A listing page goes into Google only once it has enough of its own content. Pages with one
 // story and template text look like duplicates of each other ("Crawled - currently not indexed",
@@ -36,7 +47,8 @@ export function pageMetadata({
 }): Metadata {
   const url = `${SITE_URL}${path}`
   return {
-    title: { absolute: `${title} | TNN` },
+    // Search results show about 70 characters, so a long headline goes without the brand suffix
+    title: { absolute: `${title} | TNN`.length <= 70 ? `${title} | TNN` : title },
     description: trimDescription(description),
     alternates: { canonical: path, types: FEED_ALTERNATE },
     openGraph: { title, description: trimDescription(description, 200), url, type, siteName: SITE_NAME, images: [image] },
