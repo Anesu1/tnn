@@ -1,14 +1,69 @@
 import { client } from "@/sanity/lib/client"
+import { urlFor } from "@/sanity/lib/image"
 import { CATEGORY_LABELS, REGIONS, sectionForCategoryKey, SITE_URL, STORY_TYPES, type StoryType } from "./config"
+
+type Crop = { top?: number; bottom?: number; left?: number; right?: number }
+type Hotspot = { x?: number; y?: number }
+export type RawImage = {
+  ref?: string
+  url?: string
+  width?: number
+  height?: number
+  crop?: Crop
+  hotspot?: Hotspot
+  alt?: string
+  caption?: string
+}
+
+// The photo fields a query needs so the site can use the crop and focal point editors set in the Studio
+export const IMAGE_FIELDS = `alt, caption, crop, hotspot, "ref": asset._ref, "url": asset->url,
+  "width": asset->metadata.dimensions.width, "height": asset->metadata.dimensions.height`
 
 export type StoryImage = {
   url: string
+  // Size after the editor's crop
   width: number
   height: number
   alt: string
   caption?: string
   // true for the generated TNN editorial graphic used when a story has no photo
   graphic?: boolean
+  // The Sanity image (asset, crop, focal point), for building sized URLs
+  source?: { asset: { _ref: string }; crop?: Crop; hotspot?: Hotspot }
+  // CSS object-position from the focal point, so photos cropped to fit a card keep the subject in view
+  focus?: string
+}
+
+// A story's photo, cropped as the editor set it in the Studio, or the TNN editorial graphic when there is none
+export function toStoryImage(raw: RawImage | undefined, slug: string, title: string): StoryImage {
+  if (!raw?.url || !raw.ref || !raw.width || !raw.height) {
+    return {
+      url: `/graphic/${slug}`,
+      width: 1200,
+      height: 675,
+      alt: `TNN editorial graphic: ${title}`,
+      caption: "Editorial graphic: The Narrative Network. No scene of the events is depicted.",
+      graphic: true,
+    }
+  }
+  const crop = { top: raw.crop?.top ?? 0, bottom: raw.crop?.bottom ?? 0, left: raw.crop?.left ?? 0, right: raw.crop?.right ?? 0 }
+  const keptX = 1 - crop.left - crop.right
+  const keptY = 1 - crop.top - crop.bottom
+  const pct = (n: number) => `${Math.round(Math.min(1, Math.max(0, n)) * 1000) / 10}%`
+  const focus =
+    raw.hotspot?.x !== undefined && raw.hotspot?.y !== undefined && keptX > 0 && keptY > 0
+      ? `${pct((raw.hotspot.x - crop.left) / keptX)} ${pct((raw.hotspot.y - crop.top) / keptY)}`
+      : undefined
+  return {
+    // Sanity serves the same image under a readable file name, which Bing recommends
+    url: `${raw.url}/${slug}.${raw.url.split(".").pop()}`,
+    width: Math.max(1, Math.round(raw.width * (keptX > 0 ? keptX : 1))),
+    height: Math.max(1, Math.round(raw.height * (keptY > 0 ? keptY : 1))),
+    alt: raw.alt || title,
+    caption: raw.caption,
+    source: { asset: { _ref: raw.ref }, crop: raw.crop, hotspot: raw.hotspot },
+    focus: focus === "50% 50%" ? undefined : focus,
+  }
 }
 
 export type Story = {
@@ -69,7 +124,7 @@ type RawStory = {
   categoryKeys?: string[]
   categoryTitle?: string
   author?: { name: string; slug?: string }
-  image?: { url?: string; width?: number; height?: number; alt?: string; caption?: string }
+  image?: RawImage
   tags?: { title?: string; slug?: string }[]
   authorRole?: string
   authorLinks?: string[]
@@ -97,8 +152,7 @@ const STORY_FIELDS = `
   _id, _updatedAt, title, "slug": slug.current, "summary": excerpt, publishedAt, region, archived,
   "categoryKey": categories[0]->key, "categoryKeys": categories[]->key, "categoryTitle": categories[0]->title,
   "author": author->{name, "slug": slug.current},
-  "image": mainImage{alt, caption, "url": asset->url,
-    "width": asset->metadata.dimensions.width, "height": asset->metadata.dimensions.height},
+  "image": mainImage{${IMAGE_FIELDS}},
   "tags": tags[]->{title, "slug": slug.current},
   storyType, lastUpdated, placement, topOrder, featuredUntil, breaking, breakingUntil`
 
@@ -125,24 +179,7 @@ function toTopics(tags: RawStory["tags"]): Topic[] {
 function toStory(raw: RawStory): Story {
   const region = REGIONS.find((r) => r.slug === raw.region)
   const categoryLabel = raw.categoryKey ? (CATEGORY_LABELS[raw.categoryKey] ?? raw.categoryTitle) : raw.categoryTitle
-  const image: StoryImage =
-    raw.image?.url && raw.image.width && raw.image.height
-      ? {
-          // Sanity serves the same image under a readable file name, which Bing recommends
-          url: `${raw.image.url}/${raw.slug}.${raw.image.url.split(".").pop()}`,
-          width: raw.image.width,
-          height: raw.image.height,
-          alt: raw.image.alt || raw.title,
-          caption: raw.image.caption,
-        }
-      : {
-          url: `/graphic/${raw.slug}`,
-          width: 1200,
-          height: 675,
-          alt: `TNN editorial graphic: ${raw.title}`,
-          caption: "Editorial graphic: The Narrative Network. No scene of the events is depicted.",
-          graphic: true,
-        }
+  const image = toStoryImage(raw.image, raw.slug, raw.title)
 
   const now = new Date().toISOString()
   const storyType = (raw.storyType && raw.storyType in STORY_TYPES ? raw.storyType : "news") as StoryType
@@ -261,12 +298,21 @@ export function storyUrl(slug: string, absolute = false) {
   return `${absolute ? SITE_URL : ""}/news/${slug}`
 }
 
+// One photo at one width. Sanity's image-URL helper applies the editor's crop; the path keeps
+// the readable file name.
+export function imageAt(image: StoryImage, w: number) {
+  if (image.graphic) return image.url
+  if (!image.source) return `${image.url}?w=${w}&fm=webp&q=82`
+  const query = urlFor(image.source).width(w).format("webp").quality(82).url().split("?")[1]
+  return `${image.url}?${query}`
+}
+
 // Responsive Sanity image URLs at the widths the reference design uses
 export function imageSources(image: StoryImage) {
   if (image.graphic) return { src: image.url, large: image.url, srcSet: undefined }
   const largest = Math.min(image.width, 1200)
   const widths = [...new Set([...[360, 720].filter((w) => w < largest), largest])]
-  const at = (w: number) => `${image.url}?w=${w}&fm=webp&q=82`
+  const at = (w: number) => imageAt(image, w)
   return {
     src: at(Math.min(720, largest)),
     large: at(largest),

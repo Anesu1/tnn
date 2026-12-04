@@ -37,6 +37,8 @@ export function StoryImg({
       width={image.width}
       height={image.height}
       alt={image.alt}
+      // Cards and the homepage lead crop photos to fit: keep the editor's focal point in view
+      style={image.focus ? { objectPosition: image.focus } : undefined}
       decoding="async"
       fetchPriority={priority ? "high" : undefined}
       loading={loading}

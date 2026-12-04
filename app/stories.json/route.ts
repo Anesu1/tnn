@@ -1,5 +1,5 @@
 import { CATEGORY_LABELS, formatDate, REGIONS } from "@/lib/site/config"
-import { LIVE_STORY, storyUrl } from "@/lib/site/news"
+import { IMAGE_FIELDS, imageAt, LIVE_STORY, storyUrl, toStoryImage, type RawImage } from "@/lib/site/news"
 import { client } from "@/sanity/lib/client"
 
 // Search index for /search, in the same shape as the reference design's stories.json
@@ -16,7 +16,7 @@ type Row = {
   region?: string
   publishedAt: string
   archived?: boolean
-  image?: { url?: string; width?: number; height?: number; alt?: string }
+  image?: RawImage
 }
 
 export async function GET() {
@@ -24,13 +24,13 @@ export async function GET() {
     `*[_type == "newsItem" && ${LIVE_STORY}] | order(publishedAt desc){
       title, "slug": slug.current, "summary": excerpt, "body": pt::text(content), "topics": tags[]->title,
       "categoryKey": categories[0]->key, "categoryTitle": categories[0]->title, region, publishedAt, archived,
-      "image": mainImage{alt, "url": asset->url, "width": asset->metadata.dimensions.width, "height": asset->metadata.dimensions.height}
+      "image": mainImage{${IMAGE_FIELDS}}
     }`,
   )
 
   const stories = rows.map((row) => {
-    const hasPhoto = Boolean(row.image?.url && row.image.width && row.image.height)
-    const image = hasPhoto ? `${row.image!.url}?w=360&fm=webp&q=82` : `/graphic/${row.slug}`
+    // Cropped as the editor set it in the Studio, or the TNN editorial graphic when there is no photo
+    const image = toStoryImage(row.image, row.slug, row.title)
     return {
       title: row.title,
       url: storyUrl(row.slug),
@@ -41,8 +41,8 @@ export async function GET() {
       region: REGIONS.find((r) => r.slug === row.region)?.title ?? "",
       date: formatDate(row.publishedAt),
       archived: Boolean(row.archived),
-      image,
-      image_alt: hasPhoto ? row.image!.alt || row.title : `TNN editorial graphic: ${row.title}`,
+      image: imageAt(image, 360),
+      image_alt: image.alt,
     }
   })
 

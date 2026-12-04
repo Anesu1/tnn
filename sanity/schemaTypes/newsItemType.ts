@@ -1,22 +1,25 @@
+import { defineField, defineType } from "sanity"
+import { apiVersion } from "../env"
+
 // Every date and time in the Studio is shown and entered in Harare time, whatever the editor's
 // computer is set to, so a story scheduled for 06:00 goes out at 06:00 CAT.
 const HARARE_TIME = { displayTimeZone: "Africa/Harare", allowTimeZoneSwitch: false, timeStep: 5 }
 
-export default {
+export default defineType({
     name: "newsItem",
     title: "News",
     type: "document",
     fields: [
-        {
+        defineField({
             name: "title",
             title: "Headline",
             type: "string",
-            validation: (Rule: any) => [
+            validation: (Rule) => [
                 Rule.required().error("Add a headline"),
                 Rule.max(140).error("Headlines are under 140 characters. Has the story text gone in here by mistake?"),
             ],
-        },
-        {
+        }),
+        defineField({
             name: "slug",
             title: "Slug",
             type: "slug",
@@ -28,39 +31,41 @@ export default {
             },
             // Not required: Publish fills it in from the title when empty (sanity/actions/setPublishedAt.ts).
             // Read-only once the story is live; a scheduled story can still change it.
-            readOnly: ({ document }: { document?: { slug?: { current?: string }; publishedAt?: string } }) =>
-                Boolean(document?.slug?.current && document.publishedAt && new Date(document.publishedAt) <= new Date()),
-        },
-        {
+            readOnly: ({ document }) => {
+                const doc = document as { slug?: { current?: string }; publishedAt?: string } | undefined
+                return Boolean(doc?.slug?.current && doc.publishedAt && new Date(doc.publishedAt) <= new Date())
+            },
+        }),
+        defineField({
             name: "publishedAt",
             title: "Published at",
             type: "datetime",
             description:
                 "Harare time. Leave empty to publish now. To schedule, set a future time and click Publish: the story stays off the website until then and appears within a couple of minutes of that time. Never change it to move a story up the homepage (use Homepage placement).",
             options: HARARE_TIME,
-        },
-        {
+        }),
+        defineField({
             name: "lastUpdated",
             title: "Last substantial update",
             type: "datetime",
             options: HARARE_TIME,
             description:
                 "Set this when the story gains important new information. Readers see “Updated …” and Google sees the change. Leave it alone for typo fixes.",
-            validation: (Rule: any) =>
+            validation: (Rule) =>
                 Rule.custom((value: string | undefined, context: any) =>
                     value && context.document?.publishedAt && value < context.document.publishedAt
                         ? "The update can't be before the story was published"
                         : true,
                 ),
-        },
-        {
+        }),
+        defineField({
             name: "author",
             title: "Author",
             type: "reference",
             to: { type: "author" },
-            validation: (Rule: any) => Rule.required().error("Add a byline before publishing"),
-        },
-        {
+            validation: (Rule) => Rule.required().error("Add a byline before publishing"),
+        }),
+        defineField({
             name: "mainImage",
             title: "Main image",
             type: "image",
@@ -70,7 +75,7 @@ export default {
             // A warning, not an error: editors can still publish. Google Discover and Top Stories
             // prefer images at least 1200px wide, and smaller ones can keep a story out of Discover.
             // The asset id carries the size, e.g. "image-<hash>-515x596-jpg".
-            validation: (Rule: any) =>
+            validation: (Rule) =>
                 Rule.custom((image: { asset?: { _ref?: string } } | undefined) => {
                     const width = Number(image?.asset?._ref?.match(/-(\d+)x\d+-[a-z]+$/)?.[1])
                     return width && width < 1200
@@ -83,7 +88,7 @@ export default {
                     type: "string",
                     title: "Photo description",
                     description: "Describe the photo for readers who can't see it. Also helps Google Images.",
-                    validation: (Rule: any) =>
+                    validation: (Rule) =>
                         Rule.custom((alt: string | undefined, context: any) =>
                             context.parent?.asset && !alt?.trim() ? "Describe the photo before publishing" : true,
                         ),
@@ -95,8 +100,8 @@ export default {
                     description: "Shown under the photo on the story page, e.g. “Photo: supplied”",
                 },
             ],
-        },
-        {
+        }),
+        defineField({
             name: "excerpt",
             title: "Summary",
             type: "text",
@@ -104,21 +109,41 @@ export default {
             // Same limit as the writer portal (components/write/story-form.tsx)
             description:
                 "One or two sentences under the headline. Story cards show about the first 180 characters, so put the key point first. Up to 600 characters.",
-            validation: (Rule: any) => [
+            validation: (Rule) => [
                 Rule.required().error("Add a summary before publishing"),
                 Rule.max(600).error("Keep the summary under 600 characters"),
             ],
-        },
-        {
+        }),
+        defineField({
             name: "seoTitle",
             title: "Search headline (optional)",
             type: "string",
             fieldset: "search",
             description:
                 "What Google and Bing show as the title. Use it when people search with words the headline leaves out, such as a full name: “Prophet Uebert Angel arrested…”. Leave empty to use the headline.",
-            validation: (Rule: any) => Rule.max(70).warning("Search engines cut titles at about 60 characters"),
-        },
-        {
+            validation: (Rule) => [
+                Rule.max(70).warning("Search engines cut titles at about 60 characters"),
+                // A warning, not an error: editors can still publish. People search with full names
+                // ("uebert angel arrested"), so a headline such as "Prophet Angel arrested" stays on page 2.
+                // Warn when neither the headline nor this field names any of the story's tags in full.
+                Rule.custom(async (seoTitle: string | undefined, context: any) => {
+                    const refs: string[] = (context.document?.tags ?? []).map((t: { _ref?: string }) => t._ref).filter(Boolean)
+                    if (!refs.length) return true
+                    const ids = refs.flatMap((id) => [id, `drafts.${id}`])
+                    const names: string[] = await context
+                        .getClient({ apiVersion })
+                        .fetch(`*[_type == "tag" && _id in $ids].title`, { ids })
+                    if (!names?.some(Boolean)) return true
+                    const words = (s: string | undefined) => ` ${(s ?? "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim()} `
+                    const searched = words(context.document?.title) + words(seoTitle)
+                    const named = names.filter(Boolean).some((name) => searched.includes(words(name)))
+                    return named
+                        ? true
+                        : `Neither the headline nor this field names a tag in full (${[...new Set(names)].slice(0, 3).join(", ")}). People search with full names, so write a Search headline that does, e.g. “Uebert Angel arrested on indecent assault charges”.`
+                }).warning(),
+            ],
+        }),
+        defineField({
             name: "seoDescription",
             title: "Search description (optional)",
             type: "text",
@@ -126,17 +151,17 @@ export default {
             fieldset: "search",
             description:
                 "The line under the title in search results: who, what, where, in plain words. Leave empty to use the summary.",
-            validation: (Rule: any) => Rule.max(160).warning("Search engines show about 160 characters"),
-        },
-        {
+            validation: (Rule) => Rule.max(160).warning("Search engines show about 160 characters"),
+        }),
+        defineField({
             name: "categories",
             title: "Sections",
             type: "array",
             description: "The first section is the main one: it is shown on the story and decides where it appears",
             of: [{ type: "reference", to: { type: "category" } }],
-            validation: (Rule: any) => Rule.required().min(1).error("Choose at least one section before publishing"),
-        },
-        {
+            validation: (Rule) => Rule.required().min(1).error("Choose at least one section before publishing"),
+        }),
+        defineField({
             name: "region",
             title: "Region",
             type: "string",
@@ -150,16 +175,16 @@ export default {
                 layout: "radio",
                 direction: "horizontal",
             },
-            validation: (Rule: any) => Rule.required().error("Choose a region before publishing"),
-        },
-        {
+            validation: (Rule) => Rule.required().error("Choose a region before publishing"),
+        }),
+        defineField({
             // Same list as STORY_TYPES in lib/site/config.ts and the writer portal
             name: "storyType",
             title: "Story type",
             type: "string",
             description: "Shown as a label on the story, so readers can tell reporting from analysis and opinion",
             initialValue: "news",
-            validation: (Rule: any) => Rule.required().error("Choose a story type"),
+            validation: (Rule) => Rule.required().error("Choose a story type"),
             options: {
                 list: [
                     { title: "News", value: "news" },
@@ -172,8 +197,8 @@ export default {
                     { title: "Feature", value: "feature" },
                 ],
             },
-        },
-        {
+        }),
+        defineField({
             name: "placement",
             title: "Homepage placement",
             type: "string",
@@ -190,17 +215,17 @@ export default {
                 direction: "horizontal",
             },
             initialValue: "normal",
-        },
-        {
+        }),
+        defineField({
             name: "topOrder",
             title: "Top story order",
             type: "number",
             fieldset: "homepage",
             description: "1 shows first. Leave empty to order top stories by publish time.",
             hidden: ({ document }: any) => document?.placement !== "top",
-            validation: (Rule: any) => Rule.integer().min(1).max(10),
-        },
-        {
+            validation: (Rule) => Rule.integer().min(1).max(10),
+        }),
+        defineField({
             name: "featuredUntil",
             title: "Featured until",
             type: "datetime",
@@ -208,16 +233,16 @@ export default {
             fieldset: "homepage",
             description: "When the story leaves its lead or top position. Leave empty to keep it there until you change it.",
             hidden: ({ document }: any) => !document?.placement || document.placement === "normal",
-        },
-        {
+        }),
+        defineField({
             name: "breaking",
             title: "Breaking news",
             type: "boolean",
             fieldset: "homepage",
             description: "Shows a red BREAKING label on the story and puts it in the breaking band at the top of the homepage.",
             initialValue: false,
-        },
-        {
+        }),
+        defineField({
             name: "breakingUntil",
             title: "Breaking until",
             type: "datetime",
@@ -225,37 +250,37 @@ export default {
             fieldset: "homepage",
             description: "When the BREAKING label comes off. Usually a few hours to a day after publishing.",
             hidden: ({ document }: any) => !document?.breaking,
-            validation: (Rule: any) =>
+            validation: (Rule) =>
                 Rule.custom((value: string | undefined, context: any) =>
                     context.document?.breaking && !value ? "Choose when the story stops being breaking news" : true,
                 ),
-        },
-        {
+        }),
+        defineField({
             name: "archived",
             title: "Archive story",
             type: "boolean",
             description:
                 "Moves the story from Latest news to the Archive and labels it “Archive”, for earlier reporting whose facts may have changed",
             initialValue: false,
-        },
-        {
+        }),
+        defineField({
             name: "tags",
             title: "Tags",
             type: "array",
             description:
                 "People, places, organisations and running stories, e.g. “Uebert Angel”, “ZESA”, “Harare”, “2028 elections”. Stories that share tags are shown together as related reading, and a tag on three or more stories gets its own topic page in Google. Start typing to find a tag, or create a new one.",
             of: [{ type: "reference", to: { type: "tag" } }],
-            validation: (Rule: any) => [
+            validation: (Rule) => [
                 Rule.unique().error("That tag is already on the story"),
                 // A warning, not an error: editors can still publish
                 Rule.min(1).warning("Add at least one tag (a person, place or organisation in the story) so it joins its topic page"),
             ],
-        },
-        {
+        }),
+        defineField({
             name: "content",
             title: "Story text",
             type: "array",
-            validation: (Rule: any) => Rule.required().error("Add the story text before publishing"),
+            validation: (Rule) => Rule.required().error("Add the story text before publishing"),
             of: [
                 {
                     type: "block",
@@ -278,7 +303,7 @@ export default {
                             type: "string",
                             title: "Photo description",
                             description: "Describe the photo for readers who can't see it. Also helps Google Images.",
-                            validation: (Rule: any) =>
+                            validation: (Rule) =>
                                 Rule.custom((alt: string | undefined, context: any) =>
                                     context.parent?.asset && !alt?.trim() ? "Describe the photo before publishing" : true,
                                 ),
@@ -292,8 +317,8 @@ export default {
                     ],
                 },
             ],
-        },
-        {
+        }),
+        defineField({
             name: "sources",
             title: "Sources & further reading",
             type: "array",
@@ -302,29 +327,29 @@ export default {
                 {
                     type: "object",
                     fields: [
-                        { name: "title", title: "Title", type: "string", validation: (Rule: any) => Rule.required() },
+                        { name: "title", title: "Title", type: "string", validation: (Rule) => Rule.required() },
                         {
                             name: "url",
                             title: "Link",
                             type: "url",
-                            validation: (Rule: any) => Rule.required().uri({ scheme: ["http", "https"] }),
+                            validation: (Rule) => Rule.required().uri({ scheme: ["http", "https"] }),
                         },
                     ],
                     preview: { select: { title: "title", subtitle: "url" } },
                 },
             ],
-        },
-        {
+        }),
+        defineField({
             name: "submittedBy",
             title: "Submitted by",
             type: "reference",
             to: { type: "author" },
             description: "Set automatically when a writer submits this story from the /write portal",
             readOnly: true,
-        },
+        }),
         // Review fields are only used while a submitted story is a draft. Publishing clears
         // them (sanity/actions/setPublishedAt.ts) so editor notes never become public.
-        {
+        defineField({
             name: "reviewStatus",
             title: "Review",
             type: "string",
@@ -336,22 +361,22 @@ export default {
                 ],
                 layout: "radio",
             },
-        },
-        {
+        }),
+        defineField({
             name: "editorNote",
             title: "Note to the writer",
             type: "text",
             rows: 4,
             fieldset: "review",
             description: "What should they change? They get it by email and see it in the writer portal. Leave the story unpublished.",
-            validation: (Rule: any) =>
+            validation: (Rule) =>
                 Rule.custom((note: string | undefined, context: any) =>
                     context.document?.reviewStatus === "changesRequested" && !note?.trim()
                         ? "Tell the writer what to change"
                         : true,
                 ),
-        },
-        {
+        }),
+        defineField({
             // Set by the writer portal when the writer resubmits, so the editor can check the
             // changes against what they asked for. Cleared on publish.
             name: "previousEditorNote",
@@ -362,7 +387,7 @@ export default {
             readOnly: true,
             description: "What you asked for last time. The writer has resubmitted since.",
             hidden: ({ document }: any) => !document?.previousEditorNote,
-        },
+        }),
     ],
 
     fieldsets: [
@@ -416,4 +441,4 @@ export default {
             return { ...rest, subtitle: parts.length ? parts.join(" · ") : undefined }
         },
     },
-}
+})
