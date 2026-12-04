@@ -125,7 +125,9 @@ export default defineType({
                 Rule.max(70).warning("Search engines cut titles at about 60 characters"),
                 // A warning, not an error: editors can still publish. People search with full names
                 // ("uebert angel arrested"), so a headline such as "Prophet Angel arrested" stays on page 2.
-                // Warn when neither the headline nor this field names any of the story's tags in full.
+                // Warn when the headline (or this field) uses only part of a tag's name, such as "Angel"
+                // for the tag "Uebert Angel". A tag the headline doesn't mention at all, such as a
+                // country, is fine: the warning is about half-names, not about every tag.
                 Rule.custom(async (seoTitle: string | undefined, context: any) => {
                     const refs: string[] = (context.document?.tags ?? []).map((t: { _ref?: string }) => t._ref).filter(Boolean)
                     if (!refs.length) return true
@@ -133,13 +135,17 @@ export default defineType({
                     const names: string[] = await context
                         .getClient({ apiVersion })
                         .fetch(`*[_type == "tag" && _id in $ids].title`, { ids })
-                    if (!names?.some(Boolean)) return true
                     const words = (s: string | undefined) => ` ${(s ?? "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim()} `
-                    const searched = words(context.document?.title) + words(seoTitle)
-                    const named = names.filter(Boolean).some((name) => searched.includes(words(name)))
-                    return named
-                        ? true
-                        : `Neither the headline nor this field names a tag in full (${[...new Set(names)].slice(0, 3).join(", ")}). People search with full names, so write a Search headline that does, e.g. “Uebert Angel arrested on indecent assault charges”.`
+                    // A word counts with any ending, so "South African" names the tag "South Africa"
+                    const used = (words(context.document?.title) + words(seoTitle)).split(" ").filter(Boolean)
+                    const has = (w: string) => used.some((u) => u.startsWith(w))
+                    const halfNamed = [...new Set((names ?? []).filter(Boolean))].filter((name) => {
+                        const parts = words(name).trim().split(" ").filter((w) => w.length > 2)
+                        return parts.length > 1 && parts.some(has) && !parts.every(has)
+                    })
+                    return halfNamed.length
+                        ? `The headline uses only part of ${halfNamed.map((n) => `“${n}”`).join(", ")}. People search with full names, so write a Search headline with the full name, e.g. “Uebert Angel arrested on indecent assault charges”.`
+                        : true
                 }).warning(),
             ],
         }),

@@ -29,6 +29,9 @@ What the site does on its own, and the few things to set up once.
   story's slug is locked in the Studio, so its address never changes.
 - **Scheduled stories** stay out of every page, feed and sitemap until their publish time.
 - **IndexNow**: tells Bing straight away when a story is published, updated or unpublished (below).
+- **Instant refresh**: the same webhook refreshes every page (`revalidatePath("/", "layout")`, 3 seconds
+  after the change so Sanity's API CDN has it), so readers and crawlers see the change on their next
+  visit instead of a copy up to a minute old. The hourly run does the same when scheduled stories go live.
 
 ## After each deploy
 

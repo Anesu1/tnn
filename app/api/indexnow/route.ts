@@ -1,4 +1,5 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto"
+import { revalidatePath } from "next/cache"
 
 import { sectionForCategoryKey, SITE_URL } from "@/lib/site/config"
 import { submitToIndexNow } from "@/lib/site/indexnow"
@@ -28,6 +29,23 @@ function validSanitySignature(body: string, header: string | null) {
   if (!fields.v1 || !Number.isFinite(timestamp) || Math.abs(Date.now() - timestamp) > 5 * 60_000) return false
   const expected = createHmac("sha256", secret).update(`${fields.t}.${body}`).digest("base64url")
   return same(expected, fields.v1.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""))
+}
+
+// Rebuild every page on its next visit, so readers and the crawlers IndexNow calls get the change at
+// once instead of a copy up to a minute old (or older on quiet pages). A story also appears in topic,
+// author, related-story and feed pages, so the whole site is refreshed rather than a list of paths.
+// Sanity's webhook fires a moment before its API CDN has the change, so wait first, as next-sanity's
+// parseBody does (3 seconds). Netlify turns this into a cache purge, limited to 2 every 5 seconds:
+// if it fails, pages still refresh within a minute, and the IndexNow submission still goes ahead.
+async function refreshSite() {
+  await new Promise((resolve) => setTimeout(resolve, 3000))
+  try {
+    revalidatePath("/", "layout")
+    return true
+  } catch (error) {
+    console.error("revalidatePath failed", error)
+    return false
+  }
 }
 
 // The story plus the listing pages it appears on
@@ -66,8 +84,10 @@ export async function POST(request: Request) {
         .withConfig({ useCdn: false })
         .fetch<string | null>(`*[_type == "newsItem" && slug.current == $slug][0].categories[0]->key`, { slug: event.slug })) ??
       undefined
+    const refreshed = await refreshSite()
     // A removed story is announced too, so Bing recrawls it, finds the 404 and drops it
-    return Response.json(await submitToIndexNow(pagesFor({ slug: event.slug, categoryKey, region: event.region })))
+    const indexnow = await submitToIndexNow(pagesFor({ slug: event.slug, categoryKey, region: event.region }))
+    return Response.json({ refreshed, ...indexnow })
   }
 
   const secret = process.env.DESK_CRON_SECRET
@@ -78,5 +98,8 @@ export async function POST(request: Request) {
     `*[_type == "newsItem" && ${LIVE_STORY} && dateTime(publishedAt) >= dateTime($since)]{"slug": slug.current, "categoryKey": categories[0]->key, region}`,
     { since },
   )
-  return Response.json(await submitToIndexNow(recent.flatMap(pagesFor)))
+  // Scheduled stories that went live in the last hour: refresh the site so listings show them
+  const refreshed = recent.length > 0 && (await refreshSite())
+  const indexnow = await submitToIndexNow(recent.flatMap(pagesFor))
+  return Response.json({ refreshed, ...indexnow })
 }
