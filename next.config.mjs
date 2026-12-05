@@ -39,6 +39,7 @@ const nextConfig = {
       { source: "/login", destination: "/write/login", statusCode: 301 },
       // Name spelling corrected
       { source: "/authors/ayesha-nyanzundaa", destination: "/authors/ayesha-nyanzuda", statusCode: 301 },
+      { source: "/authors/emison-harupindi", destination: "/authors/emison-haripindi", statusCode: 301 },
       // Earlier section addresses, one hop straight to the current section page. Breaking news is
       // now a label on stories, not a section.
       { source: "/category/politics-governance", destination: "/category/politics", statusCode: 301 },
